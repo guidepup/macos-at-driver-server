@@ -1,19 +1,6 @@
 import { expect } from "@playwright/test";
 import { voiceOverTest as test } from "@guidepup/playwright";
 
-const extensionVoiceIdentifier =
-  "com.bocoup.MacOSATDriverServer.MacOSATDriverServerExtension.MacOSATDriverServerExtension";
-const voiceIdentifierSetting =
-  "SCRCategories_SCRCategorySystemWide_SCRSpeechLanguages_default_SCRSpeechComponentSettings_SCRVoiceIdentifier";
-
-test.use({
-  voiceOverStartOptions: {
-    settings: {
-      [voiceIdentifierSetting]: extensionVoiceIdentifier,
-    },
-  },
-});
-
 test.describe("VoiceOver speech extension", () => {
   test("announces the Hello Guidepup heading", async ({ page, voiceOver }) => {
     await page.goto("about:blank", { waitUntil: "load" });
