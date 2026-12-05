@@ -74,6 +74,10 @@ jobs:
       - run: npm run test:voiceover
       - run: |
           cat voiceover-listener.log
+          if ! grep -q 'Hello Guidepup' voiceover-listener.log; then
+            echo "VoiceOver speech did not reach the Unix socket"
+            exit 1
+          fi
 
       - if: always()
         run: |

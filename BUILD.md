@@ -36,8 +36,8 @@ This:
 
 - removes macOS quarantine from the built app;
 - registers the app and embedded Audio Unit extension;
-- enables the extension bundle;
-- sets the macOS Accessibility speech identifier to the Bocoup automation voice.
+- enables the extension bundle and waits for the speech voice to register;
+- selects the extension voice for VoiceOver in `com.apple.SpeakSelection` (`VoiceOverDefaultVoiceSelections`).
 
 No Accessibility key-automation permission is required by this stripped speech
 component.
@@ -48,7 +48,7 @@ Verify the component:
 auval -v 'ausp atdg BOCU'
 ```
 
-To unregister and restore `com.apple.Fred` as the system voice:
+To unregister and clear the VoiceOver voice override:
 
 ```sh
 node lib/bin/macos-at-driver uninstall
