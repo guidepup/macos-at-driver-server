@@ -18,14 +18,13 @@ public class MacOSATDriverServerExtensionAudioUnit: AVSpeechSynthesisProviderAud
     private static let voiceIdentifier =
         "MacOSATDriverServerExtension"
     private let logger = Logger(subsystem: "com.bocoup.MacOSATDriverServer", category: "audio-unit")
-    private var messenger = NSXPCConnection(serviceName: "com.bocoup.MacOSATDriverServerService")
 
     private var outputBus: AUAudioUnitBus
     private var _outputBusses: AUAudioUnitBusArray!
     
     private var request: AVSpeechSynthesisProviderRequest?
 
-    private var format:AVAudioFormat
+    private var format: AVAudioFormat
 
     @objc override init(componentDescription: AudioComponentDescription, options: AudioComponentInstantiationOptions) throws {
         let basicDescription = AudioStreamBasicDescription(mSampleRate: 22050.0,
@@ -44,24 +43,12 @@ public class MacOSATDriverServerExtensionAudioUnit: AVSpeechSynthesisProviderAud
         try super.init(componentDescription: componentDescription, options: options)
         _outputBusses = AUAudioUnitBusArray(audioUnit: self, busType: AUAudioUnitBusType.output, busses: [outputBus])
         
-        messenger.remoteObjectInterface = NSXPCInterface(with: MacOSATDriverServerServiceProtocol.self)
-        messenger.interruptionHandler = { [logger] in
-            logger.error("XPC service interrupted")
-        }
-        messenger.invalidationHandler = { [logger] in
-            logger.error("XPC service invalidated")
-        }
-        messenger.resume()
         logger.log("initialized")
     }
     
     public override var channelCapabilities: [NSNumber]? {
         // Specifies that the Audio Unit supports no input channels and exactly one output channel.
         return [0, 1]
-    }
-
-    deinit {
-        messenger.invalidate()
     }
     
     public override var outputBusses: AUAudioUnitBusArray {
@@ -126,12 +113,6 @@ public class MacOSATDriverServerExtensionAudioUnit: AVSpeechSynthesisProviderAud
         } catch {
             logger.error("direct socket send failed: \(String(reflecting: error), privacy: .public)")
         }
-        
-        if let proxy = messenger.remoteObjectProxy as? MacOSATDriverServerServiceProtocol {
-            proxy.postSpeechEvent(speech: speechText)
-        } else {
-            logger.error("XPC service proxy unavailable")
-        }
     }
 
     private func sendSpeechEvent(_ speech: String) throws {
@@ -143,7 +124,11 @@ public class MacOSATDriverServerExtensionAudioUnit: AVSpeechSynthesisProviderAud
 
         var address = sockaddr_un()
         address.sun_family = sa_family_t(AF_UNIX)
-        let path = "/tmp/at_driver_generic/driver.socket"
+        guard let groupID = Bundle.main.object(forInfoDictionaryKey: "GuidepupAppGroup") as? String,
+              let groupURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID) else {
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(ENOENT))
+        }
+        let path = groupURL.appendingPathComponent("s.sock").path
         let pathBytes = path.utf8CString
         guard pathBytes.count <= MemoryLayout.size(ofValue: address.sun_path) else {
             throw NSError(domain: NSPOSIXErrorDomain, code: Int(ENAMETOOLONG))
@@ -152,7 +137,7 @@ public class MacOSATDriverServerExtensionAudioUnit: AVSpeechSynthesisProviderAud
             bytes.initializeMemory(as: CChar.self, repeating: 0)
             for (index, byte) in pathBytes.enumerated() {
                 if index >= bytes.count { break }
-                bytes[index] = UInt8(byte)
+                bytes[index] = UInt8(bitPattern: byte)
             }
         }
 

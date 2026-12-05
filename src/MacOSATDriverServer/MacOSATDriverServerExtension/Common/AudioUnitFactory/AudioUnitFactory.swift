@@ -8,8 +8,6 @@
 import CoreAudioKit
 import os
 
-private let log = Logger(subsystem: "com.bundle.id.MacOSATDriverServerExtension", category: "AudioUnitFactory")
-
 public class AudioUnitFactory: NSObject, AUAudioUnitFactory {
     var auAudioUnit: AUAudioUnit?
 

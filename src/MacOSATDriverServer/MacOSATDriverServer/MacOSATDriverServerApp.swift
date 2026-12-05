@@ -8,9 +8,7 @@
 import SwiftUI
 
 @main
-class MacOSATDriverServerApp: App {
-    required init() {}
-
+struct MacOSATDriverServerApp: App {
     var body: some Scene {
         WindowGroup {
             Text("MacOSATDriverServer speech target")

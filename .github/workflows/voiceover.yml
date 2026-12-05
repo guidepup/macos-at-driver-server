@@ -24,18 +24,20 @@ jobs:
         with:
           node-version-file: .nvmrc
 
-      - run: npm ci
+      - name: Install dependencies and Guidepup
+        run: |
+          npm ci
+          npx @guidepup/setup setup --ci
+          npx @guidepup/setup install voiceover
+          npx playwright install webkit
+          sw_vers
+          csrutil status
 
-      - run: npx @guidepup/setup setup --ci
-      - run: npx @guidepup/setup install voiceover
-      - run: npx playwright install webkit
-      - run: sw_vers
-      - run: csrutil status
-
-      - run: |
+      - name: Build host app and speech extension
+        run: |
           xcodebuild \
             -project src/MacOSATDriverServer/MacOSATDriverServer.xcodeproj \
-            -scheme MacOSATDriverServerExtension \
+            -target MacOSATDriverServer \
             -configuration Debug \
             build \
             CODE_SIGN_IDENTITY=- \
@@ -43,27 +45,31 @@ jobs:
             CODE_SIGNING_REQUIRED=YES \
             DEVELOPMENT_TEAM=
 
-      - run: node lib/bin/macos-at-driver install
-      - run: |
+      - name: Install and verify speech extension
+        run: |
+          node lib/bin/macos-at-driver install
           pluginkit -m -v -p com.apple.AudioUnit | tee plugin-list.txt
           grep "com.bocoup.MacOSATDriverServer.MacOSATDriverServerExtension" plugin-list.txt
           auval -v ausp atdg BOCU
           say -v '?' | grep "MacOSATDriverServerExtensionVoice"
 
-      - run: |
+      - name: Start listener and probe speech
+        run: |
+          SOCKET_PATH="$HOME/Library/Group Containers/com.guidepup.tts/s.sock"
+
           node lib/bin/macos-at-driver listen > voiceover-listener.log 2>&1 &
           echo $! > voiceover-listener.pid
           log stream --style compact --predicate 'subsystem == "com.bocoup.MacOSATDriverServer"' > extension-log.txt 2>&1 &
           echo $! > extension-log.pid
 
           for attempt in {1..50}; do
-            if [ -S /tmp/at_driver_generic/driver.socket ]; then
+            if [ -S "$SOCKET_PATH" ]; then
               break
             fi
             sleep 0.1
           done
-          if [ ! -S /tmp/at_driver_generic/driver.socket ]; then
-            echo "Unix socket listener did not start"
+          if [ ! -S "$SOCKET_PATH" ]; then
+            echo "Unix socket listener did not start at $SOCKET_PATH"
             cat voiceover-listener.log
             exit 1
           fi
@@ -72,23 +78,20 @@ jobs:
             "macOS speech extension synthesis probe"
           sleep 2
 
-      - run: npm run test:voiceover
-      - run: |
+      - name: Run VoiceOver test and assert speech captured
+        run: |
+          npm run test:voiceover
           cat voiceover-listener.log
           if ! grep -q 'Hello Guidepup' voiceover-listener.log; then
             echo "VoiceOver speech did not reach the Unix socket"
             exit 1
           fi
 
-      - if: always()
+      - name: Cleanup
+        if: always()
         run: |
-          if [ -f voiceover-listener.pid ]; then
-            kill "$(cat voiceover-listener.pid)" 2>/dev/null || true
-          fi
-          if [ -f extension-log.pid ]; then
-            kill "$(cat extension-log.pid)" 2>/dev/null || true
-          fi
-
+          [ -f voiceover-listener.pid ] && kill "$(cat voiceover-listener.pid)" 2>/dev/null || true
+          [ -f extension-log.pid ] && kill "$(cat extension-log.pid)" 2>/dev/null || true
           node lib/bin/macos-at-driver uninstall || true
 
       - uses: actions/upload-artifact@v7
